@@ -544,7 +544,15 @@ class AnimaLensSelfRefineSweep:
                 disable_pbar=not verbose,
                 seed=seed,
             )
-            image = decode_latent(vae, samples_out)
+            # sample_custom returns the sampled tensor, not a LATENT dict. Rebuild
+            # the dict exactly as SamplerCustom does, dropping the input-only
+            # downscale hints, so the VAE sees what a stock graph would hand it.
+            # Indexing the tensor as a dict raises "too many indices for tensor".
+            decoded = latent.copy()
+            decoded.pop("downscale_ratio_spacial", None)
+            decoded.pop("downscale_ratio_temporal", None)
+            decoded["samples"] = samples_out
+            image = decode_latent(vae, decoded)
             # Park on CPU immediately so VRAM holds at most one decoded tile.
             # Host RAM stays float32 on purpose: `images` is a general IMAGE
             # output that may be chained into upscale/detail/inpaint nodes, so
