@@ -11,5 +11,5 @@
 // the top of WEB_DIRECTORY, so a subdirectory keeps the impl from being
 // imported a second time as its own extension.
 
-const IMPL_VERSION = "2f0fa5556e5f";
+const IMPL_VERSION = "fc1ab7ee62eb";
 await import(`./js/sweep_panel_impl.js?v=${IMPL_VERSION}`);

@@ -19,7 +19,13 @@ import { app } from "../../../scripts/app.js";
 
 const NODE_NAME = "AnimaLensSelfRefineSweep";
 const MAX_TILES = 64;
+
+// The panel fills the node's spare height, but never beyond this ceiling. A
+// computeSize that grows with node.size is a feedback loop: LiteGraph lays the
+// widget out, the node grows to fit, the widget asks for more, forever. The
+// hard cap makes that converge.
 const MIN_PANEL_H = 300;
+const MAX_PANEL_H = 560;
 
 // Near-mono base, single warm accent.
 const INK = "#d7d7de";
@@ -126,8 +132,12 @@ const CSS = `
 .as-plot { display: flex; flex-direction: column; gap: 3px; flex: 1 1 0; min-height: 92px; }
 .as-plot-head { display: flex; align-items: center; gap: 4px; }
 .as-plot-head span { flex: 1; }
-.as-plot canvas {
-  width: 100%; flex: 1 1 auto; min-height: 60px; display: block;
+/* The canvas is absolutely positioned so its intrinsic size can never feed
+   back into the flex layout (a canvas whose width attribute drives its own
+   flex basis is a resize loop). */
+.as-canvas-box { position: relative; flex: 1 1 0; min-height: 60px; }
+.as-canvas-box canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block;
   background: #131317; border: 1px solid #272730; border-radius: 5px;
   touch-action: none; cursor: crosshair;
 }
@@ -314,13 +324,17 @@ function buildPanel(node) {
     presetRow.className = "as-presets";
 
     const canvas = document.createElement("canvas");
+    const canvasBox = document.createElement("div");
+    canvasBox.className = "as-canvas-box";
+    canvasBox.appendChild(canvas);
     plotHead.append(title, removeButton);
-    body.append(plotHead, canvas, presetRow);
+    body.append(plotHead, canvasBox, presetRow);
     plotBodies.push(body);
 
     const state = {
       curve,
       canvas,
+      canvasBox,
       title,
       removeButton,
       points: curves[curve.widget],
@@ -511,7 +525,7 @@ function buildPanel(node) {
   // --- canvas -------------------------------------------------------------
   function drawPlot(state) {
     const { canvas, points } = state;
-    const rect = canvas.getBoundingClientRect();
+    const rect = state.canvasBox.getBoundingClientRect();
     const width = Math.max(60, rect.width);
     const height = Math.max(40, rect.height);
     const dpr = window.devicePixelRatio || 1;
@@ -636,7 +650,7 @@ function buildPanel(node) {
   }
 
   function plotGeometry(state) {
-    const rect = state.canvas.getBoundingClientRect();
+    const rect = state.canvasBox.getBoundingClientRect();
     const left = 30;
     const right = 6;
     const top = 6;
@@ -766,9 +780,8 @@ function buildPanel(node) {
     setValue: () => {},
   });
 
-  // Fill whatever height the node has left after its own widgets. Recomputing
-  // from node.size is what makes the panel follow a vertical resize instead of
-  // sitting at a fixed height with dead space below it.
+  // Fill whatever height the node has left after its own widgets, clamped hard
+  // at both ends. The ceiling is what stops a resize feedback loop.
   domWidget.computeSize = (width) => {
     let used = 0;
     for (const widget of node.widgets ?? []) {
@@ -776,37 +789,30 @@ function buildPanel(node) {
       const size = typeof widget.computeSize === "function" ? widget.computeSize(width) : null;
       if (Array.isArray(size)) used += Math.max(0, size[1]);
     }
-    const chrome = (globalThis.LiteGraph?.NODE_TITLE_HEIGHT ?? 30) + 14;
-    return [width, Math.max(MIN_PANEL_H, node.size[1] - used - chrome)];
+    const chrome = (globalThis.LiteGraph?.NODE_TITLE_HEIGHT ?? 30) + 20;
+    return [width, clamp(node.size[1] - used - chrome, MIN_PANEL_H, MAX_PANEL_H)];
   };
 
-  // A freshly dropped node is short; grow it once so the panel opens usable.
-  requestAnimationFrame(() => {
-    try {
-      const total = node.computeSize();
-      if (node.size[1] < total[1]) {
-        node.setSize([Math.max(node.size[0], 340), total[1]]);
-      }
-    } catch {
-      /* sizing is cosmetic; never fail the node over it */
-    }
-  });
+  // One coalesced redraw per frame: a resize can fire many times in a row, and
+  // each redraw resizes the canvas backing store.
+  let pendingFrame = 0;
+  function scheduleRedraw() {
+    if (pendingFrame) return;
+    pendingFrame = requestAnimationFrame(() => {
+      pendingFrame = 0;
+      for (const curve of CURVES) drawPlot(plots[curve.widget]);
+    });
+  }
 
   const onResize = node.onResize;
   node.onResize = function () {
     const result = onResize?.apply(this, arguments);
-    // Canvas backing stores are sized from their CSS box, so a resize needs a
-    // redraw on the next frame once layout has settled.
-    requestAnimationFrame(() => {
-      for (const curve of CURVES) drawPlot(plots[curve.widget]);
-    });
+    scheduleRedraw();
     return result;
   };
 
   if (typeof ResizeObserver === "function") {
-    const observer = new ResizeObserver(() => {
-      for (const curve of CURVES) drawPlot(plots[curve.widget]);
-    });
+    const observer = new ResizeObserver(scheduleRedraw);
     observer.observe(container);
     node.__asObserver = observer;
   }
