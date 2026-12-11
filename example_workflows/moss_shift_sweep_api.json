@@ -1,0 +1,107 @@
+{
+  "1": {
+    "inputs": {
+      "unet_name": "moss-refined-realism-V4-50steps-bf16.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "MOSSImageUNETLoader",
+    "_meta": {
+      "title": "MOSS-Image Load Diffusion Model"
+    }
+  },
+  "2": {
+    "inputs": {
+      "clip_name": "qwen3.5_9b_int8_convrot.safetensors",
+      "device": "default"
+    },
+    "class_type": "MOSSImageCLIPLoader",
+    "_meta": {
+      "title": "MOSS-Image Load Qwen3.5"
+    }
+  },
+  "3": {
+    "inputs": {
+      "vae_name": "flux2-vae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "4": {
+    "inputs": {
+      "model": ["1", 0],
+      "lora_name": "moss_base_4step_chk27000_rank_64_lora_comfyui.safetensors",
+      "strength_model": 1.0
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "4-step LoRA"
+    }
+  },
+  "5": {
+    "inputs": {
+      "text": "A candid handheld phone photo of a young woman sitting on a concrete step in late afternoon sun, natural skin texture, faint motion blur, harsh flash falloff, 28mm phone lens.",
+      "clip": ["2", 0]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Positive"
+    }
+  },
+  "6": {
+    "inputs": {
+      "text": "",
+      "clip": ["2", 0]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Negative"
+    }
+  },
+  "7": {
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "batch_size": 1
+    },
+    "class_type": "EmptyFlux2LatentImage",
+    "_meta": {
+      "title": "Empty Flux.2 Latent"
+    }
+  },
+  "8": {
+    "inputs": {
+      "model": ["4", 0],
+      "positive": ["5", 0],
+      "negative": ["6", 0],
+      "latent": ["7", 0],
+      "vae": ["3", 0],
+      "seed": 424242,
+      "steps": 4,
+      "cfg": 1.0,
+      "denoise": 1.0,
+      "base_sampler": "euler",
+      "shift_values": "1, 1.5, 2, 3, 5",
+      "schedule_values": "simple | sgm_uniform",
+      "tile_columns": 0,
+      "label_tiles": true,
+      "label_font_size": 22,
+      "verbose": false
+    },
+    "class_type": "AnimaLensScheduleSweep",
+    "_meta": {
+      "title": "Shift / Sigma Sweep"
+    }
+  },
+  "9": {
+    "inputs": {
+      "images": ["8", 1],
+      "filename_prefix": "moss_shift_sweep"
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save Contact Sheet"
+    }
+  }
+}

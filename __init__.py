@@ -1,7 +1,9 @@
-"""animalens-sweep — parameter sweeps for the Self-Refining Sampler+.
+"""animalens-sweep — parameter sweeps for ComfyUI samplers.
 
-The sweep logic lives in ``sweep.py``; this file makes it importable under
-ComfyUI's loader and bakes the web panel's cache-busting loader.
+Two nodes, one pack: ``sweep.py`` sweeps the Self-Refining Sampler+'s knobs,
+``schedule_sweep.py`` sweeps a flow model's shift and sigma schedule. This file
+makes both importable under ComfyUI's loader and bakes the web panel's
+cache-busting loader.
 
 ``web/sweep_panel.js`` is generated from ``web/sweep_panel.js.template`` at
 custom-node load time, with the impl's content hash substituted in. The panel
@@ -18,7 +20,20 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-from sweep import NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS  # noqa: E402
+from schedule_sweep import (  # noqa: E402
+    NODE_CLASS_MAPPINGS as SCHEDULE_NODE_CLASS_MAPPINGS,
+    NODE_DISPLAY_NAME_MAPPINGS as SCHEDULE_NODE_DISPLAY_NAME_MAPPINGS,
+)
+from sweep import (  # noqa: E402
+    NODE_CLASS_MAPPINGS as SWEEP_NODE_CLASS_MAPPINGS,
+    NODE_DISPLAY_NAME_MAPPINGS as SWEEP_NODE_DISPLAY_NAME_MAPPINGS,
+)
+
+NODE_CLASS_MAPPINGS = {**SWEEP_NODE_CLASS_MAPPINGS, **SCHEDULE_NODE_CLASS_MAPPINGS}
+NODE_DISPLAY_NAME_MAPPINGS = {
+    **SWEEP_NODE_DISPLAY_NAME_MAPPINGS,
+    **SCHEDULE_NODE_DISPLAY_NAME_MAPPINGS,
+}
 
 WEB_DIRECTORY = "./web"
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
